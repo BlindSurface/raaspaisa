@@ -1,0 +1,157 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../hooks/auth';
+import { Button, Card, ErrorText, Field, Input, Skeleton } from '../../components/ui';
+
+export function Login() {
+  const navigate = useNavigate();
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.auth.signInWithPassword({ email: String(f.get('email')), password: String(f.get('password')) });
+    setBusy(false);
+    if (error) setError(error);
+    else navigate('/', { replace: true });
+  }
+  return (
+    <AuthShell title="Sign in" footer={<>No account? <Link className="underline" to="/register">Create one</Link></>}>
+      <form onSubmit={onSubmit} className="grid gap-4">
+        <Field label="Email"><Input name="email" type="email" autoComplete="email" required /></Field>
+        <Field label="Password"><Input name="password" type="password" autoComplete="current-password" required /></Field>
+        <ErrorText error={error} />
+        <Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+        <Link className="justify-self-center text-sm text-gray-600 underline hover:text-gray-900" to="/forgot-password">Forgot password?</Link>
+      </form>
+    </AuthShell>
+  );
+}
+
+export function ForgotPassword() {
+  const [error, setError] = useState<unknown>(null);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.auth.resetPasswordForEmail(String(f.get('email')), {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    setBusy(false);
+    if (error) setError(error);
+    else setSent(true);
+  }
+  return (
+    <AuthShell title="Reset password" footer={<>Remembered it? <Link className="underline" to="/login">Sign in</Link></>}>
+      {sent ? (
+        <p role="status" className="text-sm text-gray-900">If an account exists for that email, we have sent a link to reset the password. The link opens a page where you choose a new password. Check your spam folder too.</p>
+      ) : (
+        <form onSubmit={onSubmit} className="grid gap-4">
+          <p className="text-sm text-gray-600">Enter the email you signed up with. We will send a link to choose a new password.</p>
+          <Field label="Email"><Input name="email" type="email" autoComplete="email" required /></Field>
+          <ErrorText error={error} />
+          <Button type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send reset link'}</Button>
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+export function ResetPassword() {
+  const { user, loading } = useAuth();
+  const navigate = useNavigate();
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const password = String(f.get('password'));
+    if (password !== String(f.get('confirm'))) {
+      setError(new Error('The two passwords do not match.'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.auth.updateUser({ password });
+    setBusy(false);
+    if (error) setError(error);
+    else setDone(true);
+  }
+  if (loading) {
+    return <AuthShell title="Choose a new password" footer={null}><Skeleton className="h-24 w-full" /></AuthShell>;
+  }
+  if (!user) {
+    return (
+      <AuthShell title="Link expired" footer={<><Link className="underline" to="/forgot-password">Request a new link</Link> · <Link className="underline" to="/login">Sign in</Link></>}>
+        <p className="text-sm text-gray-900">This reset link is invalid or has expired. Reset links work once and expire after a short time.</p>
+      </AuthShell>
+    );
+  }
+  if (done) {
+    return (
+      <AuthShell title="Password updated" footer={null}>
+        <p role="status" className="text-sm text-gray-900">Your password has been changed.</p>
+        <Button className="mt-4 w-full" onClick={() => navigate('/', { replace: true })}>Continue to the app</Button>
+      </AuthShell>
+    );
+  }
+  return (
+    <AuthShell title="Choose a new password" footer={null}>
+      <form onSubmit={onSubmit} className="grid gap-4">
+        <Field label="New password (min 8 characters)"><Input name="password" type="password" autoComplete="new-password" minLength={8} required /></Field>
+        <Field label="Confirm new password"><Input name="confirm" type="password" autoComplete="new-password" minLength={8} required /></Field>
+        <ErrorText error={error} />
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</Button>
+      </form>
+    </AuthShell>
+  );
+}
+
+export function Register() {
+  const [error, setError] = useState<unknown>(null);
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.auth.signUp({ email: String(f.get('email')), password: String(f.get('password')) });
+    setBusy(false);
+    if (error) setError(error);
+    else setDone(true);
+  }
+  return (
+    <AuthShell title="Create account" footer={<>Have an account? <Link className="underline" to="/login">Sign in</Link></>}>
+      {done ? (
+        <p className="text-sm text-gray-900">Account created. Check your email to confirm, then sign in.</p>
+      ) : (
+        <form onSubmit={onSubmit} className="grid gap-4">
+          <Field label="Email"><Input name="email" type="email" autoComplete="email" required /></Field>
+          <Field label="Password (min 8 characters)"><Input name="password" type="password" autoComplete="new-password" minLength={8} required /></Field>
+          <ErrorText error={error} />
+          <Button type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</Button>
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+function AuthShell({ title, footer, children }: { title: string; footer: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-gray-50 p-4">
+      <div className="w-full max-w-sm space-y-6">
+        <div className="text-center"><img src="/logo.png" alt="Raas Paisa" className="mx-auto h-12 w-auto dark:invert" /><h1 className="mt-2 text-2xl font-medium">{title}</h1></div>
+        <Card>{children}</Card>
+        <p className="text-center text-sm text-gray-600">{footer}</p>
+      </div>
+    </main>
+  );
+}
